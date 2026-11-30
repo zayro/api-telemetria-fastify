@@ -1,9 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { logs } from "@opentelemetry/api";
+import {
+  InMemoryLogRecordExporter,
+  LoggerProvider,
+  SimpleLogRecordProcessor,
+} from "@opentelemetry/sdk-logs";
 import { loadConfig } from "../src/config.js";
 import { createMetrics } from "../src/infrastructure/metrics.js";
 import { RedisItemsCache } from "../src/infrastructure/redis.js";
-import { createTracing } from "../src/infrastructure/observability.js";
+import {
+  createStructuredLogger,
+  createTracing,
+} from "../src/infrastructure/observability.js";
+
+test("structured logs reach the OpenTelemetry logger provider", async () => {
+  const exporter = new InMemoryLogRecordExporter();
+  const provider = new LoggerProvider({
+    processors: [new SimpleLogRecordProcessor({ exporter })],
+  });
+  logs.setGlobalLoggerProvider(provider);
+  try {
+    createStructuredLogger("test-service")("test_event", { key: "value" });
+    const records = exporter.getFinishedLogRecords();
+    assert.equal(records.length, 1);
+    assert.deepEqual(JSON.parse(String(records[0]?.body)), {
+      event: "test_event",
+      key: "value",
+    });
+  } finally {
+    logs.disable();
+    await provider.shutdown();
+  }
+});
 
 test("config validates ports, broker lists and connection URLs before startup", () => {
   assert.equal(loadConfig({}).port, 8084);
