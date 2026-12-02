@@ -11,13 +11,26 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       DEPLOYMENT_ENVIRONMENT: development
       DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-app}
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:-}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET con al menos 32 caracteres}
+      AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-3600}
+      AUTH_RECOVERY_URL: ${AUTH_RECOVERY_URL:-http://localhost:8000/web/login/recoveryPass}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       REDIS_URL: redis://redis:6379/0
       KAFKA_BROKERS: kafka:9092
       KAFKA_TOPIC: ${KAFKA_TOPIC:-test.events}
+      KAFKA_AUTH_TOPIC: ${KAFKA_AUTH_TOPIC:-auth.user-events}
       KAFKA_DLQ_TOPIC: ${KAFKA_DLQ_TOPIC:-test.events.dlq}
       KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-test-fastify-service}
     expose:
       - "8084"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       otel-collector:
         condition: service_started
@@ -36,6 +49,12 @@ services:
       retries: 5
       start_period: 10s
     labels:
+      # Login publico; /me y /menu verifican su JWT dentro de Fastify.
+      - "traefik.http.routers.app-test-fastify-auth.rule=PathPrefix(`/api/node/auth/`)"
+      - traefik.http.routers.app-test-fastify-auth.entrypoints=web
+      - traefik.http.routers.app-test-fastify-auth.middlewares=app-ratelimit@docker,app-secure-headers@docker
+      - traefik.http.routers.app-test-fastify-auth.service=app-test-fastify
+      - traefik.http.routers.app-test-fastify-auth.priority=110
       - traefik.enable=true
       - traefik.docker.network=app-observability-net
       # Router 1: Rutas publicas (sin JWT, priority 100)

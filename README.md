@@ -120,3 +120,89 @@ npm run typecheck
 ```
 
 GitHub Actions ejecuta formato, tipos, pruebas y build en cada push y pull request.
+
+## Autenticacion enterprise
+
+Login, consulta de sesion y menu para `microFrontend/module-login`:
+ver [configuracion y endpoints](../../postgres/init/LOGIN.md).
+
+### Registro y recuperacion de contrasena
+
+Los registros exitosos generan `auth.user.registered` en el topic
+`KAFKA_AUTH_TOPIC` (predeterminado `auth.user-events`). Usuario y evento se
+guardan en la misma transaccion; `auth.account_event_outbox` conserva los
+eventos pendientes y un publicador reintenta cada tres segundos hasta recibir
+confirmacion de Kafka. Un fallo de Kafka no convierte un usuario ya creado en
+un error de registro. La entrega es al menos una vez: los consumidores deben
+deduplicar por `event_id`. El evento contiene `event_id`, `event_type`, `user_id`,
+`occurred_at` y `schema_version`, sin contrasenas, tokens ni datos de contacto.
+Los intentos rechazados por validacion o duplicados no generan este evento.
+`kafka-init` crea el topic al desplegar. La respuesta HTTP confirma la creacion
+en PostgreSQL; no afirma que Kafka haya recibido ya el evento.
+
+`module-login` incluye `/createUser` y `/recoveryPass` (bajo `/web/login/`
+en Docker). Ambas usan la base de autenticacion `/api/node/auth`, configurable
+con `VITE_AUTH_API_URL`; el proxy de desarrollo conserva `VITE_AUTH_TARGET`.
+
+- `POST /api/node/auth/register`: `{ "username": "usuario", "email": "usuario@example.com", "password": "una clave de 12 caracteres o mas" }`.
+  Responde 201 y crea el usuario sin roles. Un administrador debe asignar roles
+  con `status = 1` y `verified = 1` en `auth.users_validation` para permitir su acceso.
+  Un usuario o correo duplicado responde 409. La asignacion del id se serializa
+  con un bloqueo transaccional de `auth.users`, cuyo esquema actual no tiene secuencia.
+- `POST /api/node/auth/forgot-password`: `{ "email": "usuario@example.com" }`.
+  Responde 202 tanto para correos conocidos como desconocidos. El enlace usa un
+  token aleatorio de 32 bytes, valido por 15 minutos y para un solo uso; una nueva
+  solicitud invalida el enlace anterior. Solo se guarda su hash SHA-256.
+- `POST /api/node/auth/reset-password`: `{ "token": "...", "password": "..." }`.
+  Actualiza el hash bcrypt y consume el token atomicamente. Token vencido o usado: 400. Las claves de registro y cambio requieren 12 caracteres como minimo y
+  72 bytes como maximo; no se recortan espacios.
+
+Al iniciar se crea `auth.password_resets` si no existe; el usuario de
+`AUTH_DATABASE_URL` necesita permiso CREATE en el esquema `auth`. Los limites por
+IP y minuto son 5 registros, 3 solicitudes de correo y 5 cambios de contrasena.
+El cambio de clave no revoca JWT ya emitidos; conservan su caducidad actual.
+
+Configurar las siguientes variables en el `.env` de infraestructura para Docker,
+o en el entorno del servicio para ejecucion local. No incluirlas en variables VITE:
+
+```dotenv
+AUTH_RECOVERY_URL=http://localhost:8000/web/login/recoveryPass
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=REEMPLAZAR
+SMTP_PASSWORD=REEMPLAZAR
+SMTP_FROM=no-reply@example.com
+```
+
+Los valores son ejemplos; no se incluyen credenciales reales. Por defecto
+`SMTP_HOST` queda vacio y recuperacion devuelve 503 indicando que falta configurar
+el envio. `SMTP_SECURE=false` exige STARTTLS; para TLS directo usar puerto 465 y
+`SMTP_SECURE=true`. Se valida el certificado del servidor. El enlace se construye
+desde `AUTH_RECOVERY_URL`, nunca desde el Host de la peticion; usar el dominio
+publico HTTPS del despliegue. El token viaja en el fragmento del enlace y la vista
+lo retira de la barra de direcciones al abrirlo. Si SMTP falla, el servidor registra
+un mensaje sin token ni credenciales y mantiene la respuesta publica generica.
+
+## Registros de hoja de vida
+
+Las rutas de `src/interfaces/http/user-hv.ts` usan `AUTH_DATABASE_URL`, la misma
+conexion a `enterprise` del login. Requieren que exista `hv.registros_usuarios`;
+el respaldo de estructura permite recrearla. Traefik exige JWT para estas rutas,
+igual que para el resto de `/api/node`.
+
+- `POST /api/node/records/save`: crea (`201`) o actualiza (`200`) por
+  `identificacion`, conservando `created_at`. El cuerpo es
+  `{"identificacion":"123456","informacion":{"datos_personales":{"nombre":"Ana"}}}`.
+  La identificacion acepta 1-100 caracteres y `informacion` es un objeto JSON.
+  Cada actualizacion reemplaza el objeto `informacion` completo.
+- `GET /api/node/records/buscar/:identificacion`: devuelve un arreglo con el
+  registro, o `[]` cuando no existe. La identificacion se envia sin Hashids.
+- `GET /api/node/records/all`: devuelve los registros ordenados por identificacion.
+
+El frontend puede usar `records/save` y `records/buscar/:identificacion` con
+`/api/node/` como URL base. No existe una columna `estado` en la tabla actual.
+
+Para probar contra PostgreSQL real, define `HV_TEST_DATABASE_URL` y ejecuta
+`npx tsx --test tests/user-hv.test.ts`. La prueba crea y actualiza un registro
+con identificador aleatorio dentro de una transaccion que revierte al terminar.

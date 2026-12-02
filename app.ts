@@ -20,6 +20,15 @@ import {
 } from "./src/infrastructure/redis.js";
 import { KafkaEventConsumer } from "./src/infrastructure/kafka.js";
 import { registerRoutes } from "./src/interfaces/http/routes.js";
+import { registerAuthRoutes } from "./src/interfaces/http/auth-routes.js";
+import { PostgresAuthRepository } from "./src/infrastructure/postgres-auth.js";
+import userHvRoutes from "./src/interfaces/http/user-hv.js";
+import {
+  ensureAccountsSchema,
+  PostgresAccountsRepository,
+} from "./src/infrastructure/postgres-accounts.js";
+import { createRecoveryMailer } from "./src/infrastructure/recovery-mailer.js";
+import { KafkaAccountEvents } from "./src/infrastructure/account-events.js";
 
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -32,7 +41,14 @@ async function main() {
   const metrics = createMetrics(config.serviceName);
 
   const pool = createPool(config.databaseUrl);
+  const authPool = createPool(config.authDatabaseUrl);
   const cache = createRedisClient(config.redisUrl);
+  const accountEvents = new KafkaAccountEvents(
+    authPool,
+    config.kafkaBrokers,
+    config.kafkaAuthTopic,
+    () => log("auth_event_publish_failed", { retry: true }),
+  );
 
   const useCases = createUseCases({
     itemsRepository: new PostgresItemsRepository(pool, tracing, log),
@@ -63,6 +79,7 @@ async function main() {
     log,
     async checkReadiness() {
       await pool.query("SELECT 1");
+      await authPool.query("SELECT 1 FROM auth.users LIMIT 0");
       await cache.ping();
       if (!consumer.isConnected())
         throw new Error("Kafka consumer disconnected");
@@ -77,8 +94,10 @@ async function main() {
       for (const close of [
         () => app.close(),
         () => consumer.stop(),
+        () => accountEvents.stop(),
         () => (cache.isOpen ? cache.quit() : Promise.resolve()),
         () => pool.end(),
+        () => authPool.end(),
         () => shutdownTelemetry(),
       ]) {
         try {
@@ -109,9 +128,25 @@ async function main() {
   process.once("SIGINT", onSignal);
 
   try {
+    await ensureAccountsSchema(authPool);
+    await registerAuthRoutes(app, {
+      repository: new PostgresAuthRepository(authPool),
+      secret: config.jwtSecret,
+      expiresIn: config.authTokenTtl,
+      accounts: {
+        repository: new PostgresAccountsRepository(authPool),
+        mailer: createRecoveryMailer(config.smtp),
+        recoveryUrl: config.recoveryUrl,
+      },
+    });
+    await app.register(userHvRoutes, {
+      pool: authPool,
+      prefix: "/api/node/records",
+    });
     await ensureSchema(pool);
     await cache.connect();
     await consumer.start();
+    await accountEvents.start();
     await app.listen({ host: "0.0.0.0", port: config.port });
   } catch (error) {
     await shutdown().catch((shutdownError: unknown) =>

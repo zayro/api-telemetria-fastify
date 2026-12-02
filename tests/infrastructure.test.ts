@@ -23,6 +23,16 @@ test("config validates ports, broker lists and connection URLs before startup", 
     /DATABASE_URL/,
   );
   assert.throws(() => loadConfig({ REDIS_URL: "invalid" }), /REDIS_URL/);
+  assert.throws(
+    () => loadConfig({ AUTH_DATABASE_URL: "https://db" }),
+    /AUTH_DATABASE_URL/,
+  );
+  for (const value of ["0", "59", "86401", "invalid"]) {
+    assert.throws(
+      () => loadConfig({ AUTH_TOKEN_TTL_SECONDS: value }),
+      /AUTH_TOKEN_TTL_SECONDS/,
+    );
+  }
 });
 
 test("metrics registries are isolated and retain HTTP and Kafka labels", async () => {
