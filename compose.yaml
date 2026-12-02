@@ -39,13 +39,13 @@ services:
       - traefik.enable=true
       - traefik.docker.network=app-observability-net
       # Router 1: Rutas publicas (sin JWT, priority 100)
-      - "traefik.http.routers.app-fastify-public.rule=PathPrefix(`/api/node/public`)"
+      - "traefik.http.routers.app-fastify-public.rule=PathPrefix(`/api/fastify/public`)"
       - traefik.http.routers.app-fastify-public.entrypoints=web
       - traefik.http.routers.app-fastify-public.middlewares=app-ratelimit@docker,app-secure-headers@docker
       - traefik.http.routers.app-fastify-public.service=app-fastify
       - traefik.http.routers.app-fastify-public.priority=100
       # Router 2: Rutas protegidas (exigen JWT, priority 10)
-      - "traefik.http.routers.app-fastify.rule=PathPrefix(`/api/node`)"
+      - "traefik.http.routers.app-fastify.rule=PathPrefix(`/api/fastify`)"
       - traefik.http.routers.app-fastify.entrypoints=web
       - traefik.http.routers.app-fastify.middlewares=app-jwt-auth@file,app-ratelimit@docker,app-inflight@docker,app-secure-headers@docker
       - traefik.http.routers.app-fastify.service=app-fastify

@@ -66,11 +66,11 @@ function buildApp({ checkReadiness = async () => {} } = {}) {
   return { app, recorded };
 }
 
-test("POST /api/node/events crea y responde 201 con el formato publico", async () => {
+test("POST /api/fastify/events crea y responde 201 con el formato publico", async () => {
   const { app } = buildApp();
   const res = await app.inject({
     method: "POST",
-    url: "/api/node/events",
+    url: "/api/fastify/events",
     payload: { name: "app" },
   });
 
@@ -87,25 +87,25 @@ test("un evento inexistente responde 404 y se registra en metricas", async () =>
   const { app, recorded } = buildApp();
   const res = await app.inject({
     method: "GET",
-    url: `/api/node/events/${ID}`,
+    url: `/api/fastify/events/${ID}`,
   });
 
   assert.equal(res.statusCode, 404);
   assert.equal(res.json().ok, false);
-  assert.deepEqual(recorded.at(-1), ["/api/node/events/:event_id", 404]);
+  assert.deepEqual(recorded.at(-1), ["/api/fastify/events/:event_id", 404]);
 });
 
 test("PUT y DELETE del evento", async () => {
   const { app } = buildApp();
   await app.inject({
     method: "POST",
-    url: "/api/node/events",
+    url: "/api/fastify/events",
     payload: { name: "app" },
   });
 
   const put = await app.inject({
     method: "PUT",
-    url: `/api/node/events/${ID}`,
+    url: `/api/fastify/events/${ID}`,
     payload: { name: "nuevo" },
   });
   assert.equal(put.statusCode, 200);
@@ -113,12 +113,12 @@ test("PUT y DELETE del evento", async () => {
 
   const del = await app.inject({
     method: "DELETE",
-    url: `/api/node/events/${ID}`,
+    url: `/api/fastify/events/${ID}`,
   });
   assert.equal(del.statusCode, 204);
   const again = await app.inject({
     method: "DELETE",
-    url: `/api/node/events/${ID}`,
+    url: `/api/fastify/events/${ID}`,
   });
   assert.equal(again.statusCode, 404);
 });
@@ -127,7 +127,7 @@ test("valida UUID y cuerpo con 400", async () => {
   const { app } = buildApp();
 
   assert.equal(
-    (await app.inject({ method: "GET", url: "/api/node/events/no-uuid" }))
+    (await app.inject({ method: "GET", url: "/api/fastify/events/no-uuid" }))
       .statusCode,
     400,
   );
@@ -135,7 +135,7 @@ test("valida UUID y cuerpo con 400", async () => {
     (
       await app.inject({
         method: "POST",
-        url: "/api/node/events",
+        url: "/api/fastify/events",
         payload: { name: "" },
       })
     ).statusCode,
@@ -143,11 +143,11 @@ test("valida UUID y cuerpo con 400", async () => {
   );
 });
 
-test("POST /api/node/items responde 201 con created_at", async () => {
+test("POST /api/fastify/items responde 201 con created_at", async () => {
   const { app } = buildApp();
   const res = await app.inject({
     method: "POST",
-    url: "/api/node/items",
+    url: "/api/fastify/items",
     payload: { name: "app" },
   });
 
@@ -159,18 +159,25 @@ test("POST /api/node/items responde 201 con created_at", async () => {
   });
 });
 
-test("GET /api/node responde pong y fail=1 responde 500", async () => {
+test("GET /api/fastify responde pong y fail=1 responde 500", async () => {
   const { app, recorded } = buildApp();
 
-  const ok = await app.inject({ method: "GET", url: "/api/node?delay_ms=0" });
+  const ok = await app.inject({ method: "GET", url: "/api/fastify?delay_ms=0" });
   assert.equal(ok.json().message, "pong");
 
   const fail = await app.inject({
     method: "GET",
-    url: "/api/node?delay_ms=0&fail=1",
+    url: "/api/fastify?delay_ms=0&fail=1",
   });
   assert.equal(fail.statusCode, 500);
-  assert.deepEqual(recorded.at(-1), ["/api/node", 500]);
+  assert.deepEqual(recorded.at(-1), ["/api/fastify", 500]);
+});
+
+test("el prefijo anterior /api/node ya no está expuesto", async () => {
+  const { app } = buildApp();
+  const res = await app.inject({ url: "/api/node" });
+
+  assert.equal(res.statusCode, 404);
 });
 
 test("/health/ready responde 503 si una dependencia falla", async () => {
