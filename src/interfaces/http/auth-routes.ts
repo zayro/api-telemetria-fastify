@@ -8,14 +8,20 @@ import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
 import { compare } from "bcryptjs";
 import type { AuthRepository } from "../../application/auth.js";
+import { canAccessModule } from "../../application/auth.js";
+import type { ModuleRepository } from "../../application/modules.js";
 import { registerAccountRoutes } from "./account-routes.js";
 import type { AccountOptions } from "./account-routes.js";
+import { registerAuthAdminRoutes } from "./auth-admin-routes.js";
+import type { AuthAdminRepository } from "../../application/auth-admin.js";
 
 interface AuthOptions {
   repository: AuthRepository;
   secret: string;
   expiresIn: number;
   accounts?: AccountOptions;
+  administration?: AuthAdminRepository;
+  modules?: ModuleRepository;
 }
 
 // Hash ficticio para que usuarios inexistentes tambien realicen una comparacion bcrypt.
@@ -66,8 +72,17 @@ export async function registerAuthRoutes(
     });
 
     if (options.accounts) registerAccountRoutes(auth, options.accounts);
+    if (options.modules) {
+      const modules = options.modules;
+      auth.get("/modules", async () => ({
+        ok: true,
+        modules: (await modules.list()).filter((module) => module.active),
+      }));
+    }
 
-    auth.post<{ Body: { username: string; password: string } }>(
+    auth.post<{
+      Body: { username: string; password: string; module?: string };
+    }>(
       "/login",
       {
         config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
@@ -77,6 +92,7 @@ export async function registerAuthRoutes(
             additionalProperties: false,
             required: ["username", "password"],
             properties: {
+              module: { type: "string", enum: ["hv", "firma", "admin"] },
               username: {
                 type: "string",
                 minLength: 1,
@@ -113,6 +129,18 @@ export async function registerAuthRoutes(
             ok: false,
             error: "Credenciales invalidas o cuenta no habilitada.",
           });
+        if (
+          request.body.module &&
+          !canAccessModule(profile, request.body.module)
+        ) {
+          return reply
+            .code(403)
+            .send({
+              ok: false,
+              error:
+                "No tienes acceso al módulo seleccionado. Solicita la asignación a un administrador.",
+            });
+        }
         const token = await reply.jwtSign({
           sub: String(profile.user.id_users),
           email: profile.user.email,
@@ -150,10 +178,39 @@ export async function registerAuthRoutes(
         reply.code(401).send({ ok: false, error: "Cuenta no habilitada." });
       return profile;
     };
-    auth.get("/me", async (request, reply) => {
-      const profile = await currentProfile(request, reply);
-      if (profile) return { ok: true, ...profile };
-    });
+    if (options.administration)
+      registerAuthAdminRoutes(
+        auth,
+        options.administration,
+        currentProfile,
+        options.modules,
+      );
+    auth.get<{ Querystring: { module?: string } }>(
+      "/me",
+      {
+        schema: {
+          querystring: {
+            type: "object",
+            properties: {
+              module: { type: "string", enum: ["hv", "firma", "admin"] },
+            },
+          },
+        },
+      },
+      async (request, reply) => {
+        const profile = await currentProfile(request, reply);
+        if (
+          profile &&
+          request.query.module &&
+          !canAccessModule(profile, request.query.module)
+        ) {
+          return reply
+            .code(403)
+            .send({ ok: false, error: "No tienes acceso a este módulo." });
+        }
+        if (profile) return { ok: true, ...profile };
+      },
+    );
     auth.get("/menu", async (request, reply) => {
       const profile = await currentProfile(request, reply);
       if (profile)

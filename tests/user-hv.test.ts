@@ -4,15 +4,38 @@ import { randomUUID } from "node:crypto";
 import fastify from "fastify";
 import pg from "pg";
 import userHvRoutes from "../src/interfaces/http/user-hv.js";
+import { createSigner } from "fast-jwt";
+import { testProfile } from "./auth-fixtures.js";
 
 const prefix = "/api/node/records";
+const secret = "synthetic-hv-test-secret-with-more-than-32-bytes";
+const authorization = {
+  secret,
+  repository: {
+    findCredentials: async () => null,
+    findProfile: async () => testProfile,
+  },
+};
+function authorizedApp() {
+  const app = fastify();
+  const token = createSigner({
+    key: secret,
+    iss: "enterprise-auth",
+    aud: "module-login",
+  })({ sub: "10", exp: Math.floor(Date.now() / 1000) + 60 });
+  app.addHook("onRequest", async (request) => {
+    request.headers.authorization = `Bearer ${token}`;
+  });
+  return app;
+}
 
 test("HV validates input before querying and hides database errors", async (t) => {
-  const app = fastify();
+  const app = authorizedApp();
   t.after(() => app.close());
   let queries = 0;
   await app.register(userHvRoutes, {
     prefix,
+    authorization,
     pool: {
       query: (async () => {
         queries++;
@@ -61,7 +84,7 @@ test(
       await pool.end();
       throw error;
     });
-    const app = fastify();
+    const app = authorizedApp();
     t.after(async () => {
       try {
         await app.close();
@@ -75,7 +98,7 @@ test(
       }
     });
     await client.query("BEGIN");
-    await app.register(userHvRoutes, { prefix, pool: client });
+    await app.register(userHvRoutes, { prefix, pool: client, authorization });
     const identificacion = `hv-test-${randomUUID()}`;
     const informacion = {
       nombre: "Prueba",

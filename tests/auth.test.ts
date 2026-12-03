@@ -5,9 +5,11 @@ import fastify from "fastify";
 import { hash } from "bcryptjs";
 import { registerAuthRoutes } from "../src/interfaces/http/auth-routes.js";
 import type { AuthProfile } from "../src/application/auth.js";
+import { testModules } from "./auth-fixtures.js";
 
 const secret = "test-only-secret-with-more-than-32-characters";
 const profile: AuthProfile = {
+  modules: testModules,
   user: {
     id_users: 10,
     username: "tester",

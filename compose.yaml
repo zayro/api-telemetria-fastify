@@ -57,6 +57,15 @@ services:
       - traefik.http.routers.app-fastify-auth.priority=110
       - traefik.http.middlewares.app-fastify-auth-path.replacepathregex.regex=^/api/(fastify|node)/auth/(.*)$$
       - traefik.http.middlewares.app-fastify-auth-path.replacepathregex.replacement=/api/node/auth/$${2}
+      # HV verifica JWT y asignacion de modulo dentro de Fastify.
+      # Acepta ambos prefijos y conserva el contrato interno /api/node/records.
+      - "traefik.http.routers.app-fastify-records.rule=PathPrefix(`/api/fastify/records/`) || PathPrefix(`/api/node/records/`)"
+      - traefik.http.routers.app-fastify-records.entrypoints=web
+      - traefik.http.routers.app-fastify-records.middlewares=app-ratelimit@docker,app-inflight@docker,app-secure-headers@docker,app-fastify-records-path@docker
+      - traefik.http.routers.app-fastify-records.service=app-fastify
+      - traefik.http.routers.app-fastify-records.priority=105
+      - traefik.http.middlewares.app-fastify-records-path.replacepathregex.regex=^/api/(fastify|node)/records/(.*)$$
+      - traefik.http.middlewares.app-fastify-records-path.replacepathregex.replacement=/api/node/records/$${2}
       - traefik.enable=true
       - traefik.docker.network=app-observability-net
       # Router 1: Rutas publicas (sin JWT, priority 100)

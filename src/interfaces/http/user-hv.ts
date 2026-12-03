@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { Pool } from "pg";
+import { requireModule } from "./module-access.js";
+import type { ModuleAuthorization } from "./module-access.js";
 
 interface HvBody {
   identificacion: string;
@@ -12,6 +14,7 @@ interface HvRow extends HvBody {
 
 interface HvOptions {
   pool: Pick<Pool, "query">;
+  authorization: ModuleAuthorization;
 }
 
 const recordSchema = {
@@ -30,7 +33,8 @@ const identificacionSchema = {
 };
 
 // AUTH_DATABASE_URL apunta a enterprise, donde tambien reside el esquema hv.
-const userHvRoutes: FastifyPluginAsync<HvOptions> = async (app, { pool }) => {
+const userHvRoutes: FastifyPluginAsync<HvOptions> = async (app, { pool, authorization }) => {
+  await requireModule(app, authorization, "hv");
   app.addHook("onRequest", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
   });

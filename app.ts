@@ -22,6 +22,9 @@ import { KafkaEventConsumer } from "./src/infrastructure/kafka.js";
 import { registerRoutes } from "./src/interfaces/http/routes.js";
 import { registerAuthRoutes } from "./src/interfaces/http/auth-routes.js";
 import { PostgresAuthRepository } from "./src/infrastructure/postgres-auth.js";
+import { ensureModulesSchema } from "./src/infrastructure/postgres-modules.js";
+import { PostgresModuleRepository } from "./src/infrastructure/postgres-module-access.js";
+import { PostgresAuthAdminRepository } from "./src/infrastructure/postgres-auth-admin.js";
 import userHvRoutes from "./src/interfaces/http/user-hv.js";
 import {
   ensureAccountsSchema,
@@ -129,8 +132,11 @@ async function main() {
 
   try {
     await ensureAccountsSchema(authPool);
+    await ensureModulesSchema(authPool);
     await registerAuthRoutes(app, {
       repository: new PostgresAuthRepository(authPool),
+      administration: new PostgresAuthAdminRepository(authPool),
+      modules: new PostgresModuleRepository(authPool),
       secret: config.jwtSecret,
       expiresIn: config.authTokenTtl,
       accounts: {
@@ -141,6 +147,7 @@ async function main() {
     });
     await app.register(userHvRoutes, {
       pool: authPool,
+      authorization: { secret: config.jwtSecret, repository: new PostgresAuthRepository(authPool) },
       prefix: "/api/node/records",
     });
     await ensureSchema(pool);

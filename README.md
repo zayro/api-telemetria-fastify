@@ -1,5 +1,56 @@
 # Servicio de prueba Fastify
 
+## Administración de auth
+
+### Acceso por módulo
+
+Al iniciar, `ensureModulesSchema` crea `auth.modules`, `auth.users_modules` y
+registra la migración `20261203_module_access` en `auth.schema_migrations` dentro
+de una transacción. Carga los códigos estables `hv`, `admin` y `firma`.
+La primera ejecución conserva los accesos HV/firma de cuentas con validaciones
+activas y verificadas; solo las cuentas con permiso `admin` reciben Administración.
+Las ejecuciones siguientes conservan asignaciones, revocaciones y cambios del catálogo.
+No se asignan módulos automáticamente a cuentas registradas después de la migración.
+
+- `GET /auth/modules`: catálogo público de módulos activos para el selector.
+- `POST /auth/login`: admite `module`; devuelve 403 si no está asignado o está inactivo.
+- `GET /auth/me?module=hv|firma|admin`: comprueba la asignación actual en la base.
+- `GET /auth/admin/modules`: catálogo completo, requiere acceso administrativo.
+- `PUT /auth/admin/modules/:id`: cambia nombre y estado; código y ruta son inmutables.
+- `GET /auth/admin/users/:id/modules`: asignaciones del usuario.
+- `PUT /auth/admin/users/:id/modules`: guarda `{ "moduleIds": [1, 3] }` de forma atómica.
+
+Las rutas públicas anteriores llevan el prefijo `/api/fastify` (internamente
+`/api/node`). Administración requiere simultáneamente permiso `admin` y asignación
+activa. No puede desactivarse globalmente ni retirarse el propio acceso desde su API.
+HV verifica JWT y asignación antes de cualquier consulta o escritura de registros.
+Su router dedicado acepta `/api/fastify/records/` y `/api/node/records/` y conserva
+el contrato interno `/api/node/records/`. La verificación de JWT y módulo se realiza
+en Fastify, sin depender del middleware JWT general del gateway.
+Los claims del token no sustituyen las asignaciones vigentes.
+
+Los endpoints `/api/fastify/auth/admin` (internamente `/api/node/auth/admin`)
+requieren un JWT del login y el permiso `admin` vigente en la base. Los permisos
+se consultan en cada operación, incluso si el JWT conserva roles anteriores.
+
+- `GET /roles`, `/validations`, `/information`: búsqueda `q`, `limit` (máximo 100) y `offset`.
+- `POST /roles`, `/validations`, `/information`: crea un registro con ID generado en una transacción.
+- `PUT /roles/:id_users_roles`: edita nombre y permisos.
+- `PUT /validations/:id_users_validation/:id_users_roles/:id_users`: edita rol, estado y verificación.
+- `PUT /information/:id_users_information/:id_users`: edita nombres, teléfono, empresa e imagen opcional.
+- `GET /users?q=...`: busca usuarios para asignaciones, sin exponer contraseñas.
+- `GET /options`: roles y empresas para los formularios.
+
+Las tablas existentes son `auth.users_roles`, `auth.users_validation` y
+`auth.users_information`, conservando su estructura existente. La imagen se envía como
+base64; omitirla conserva la existente y `null` la elimina. Las claves completas
+de la URL identifican el registro original al editar, aunque cambie su rol.
+
+Pruebas HTTP y de persistencia: `tests/auth-admin.test.ts` (incluidas en `npm test`).
+`tests/auth-admin.integration.mjs` comprueba las operaciones contra PostgreSQL real
+desde la imagen compilada del servicio; usa registros sintéticos y revierte toda
+la transacción sin conservar cambios.
+
 Servicio HTTP del app con Node.js 24, TypeScript 7 y Fastify 5 para probar
 observabilidad, persistencia, cache y consumo de eventos. Se expone a traves
 de Traefik (`/api/fastify`); dentro de Docker escucha en el puerto `8084`.

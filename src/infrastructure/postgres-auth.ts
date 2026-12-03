@@ -1,8 +1,10 @@
 import type { Pool } from "pg";
+import { parsePermissions } from "../application/auth.js";
 import type {
   AuthProfile,
   AuthRepository,
   AuthUser,
+  AuthModule,
 } from "../application/auth.js";
 
 export class PostgresAuthRepository implements AuthRepository {
@@ -51,15 +53,20 @@ export class PostgresAuthRepository implements AuthRepository {
     );
     // El respaldo contiene listas como [admin, user:read], sin comillas JSON.
     const permissions = roles.flatMap(({ permission }) =>
-      (permission ?? "")
-        .replace(/[\[\]\r\n"']/g, "")
-        .split(",")
-        .map((p) => p.trim())
-        .filter(Boolean),
+      parsePermissions(permission),
+    );
+    const { rows: modules } = await this.pool.query<AuthModule>(
+      `SELECT m.id_modules, m.code, m.name, m.path FROM auth.modules m
+       JOIN auth.users_modules um USING (id_modules)
+       WHERE um.id_users = $1 AND um.enabled AND m.active ORDER BY m.id_modules`,
+      [id],
     );
     return {
       user,
       roles: [...new Set(roles.map((role) => role.name))],
+      modules: modules.filter(
+        (module) => module.code !== "admin" || permissions.includes("admin"),
+      ),
       conf: { permissions: [...new Set(permissions)], menu },
     };
   }
