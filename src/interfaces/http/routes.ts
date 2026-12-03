@@ -136,8 +136,8 @@ export function registerRoutes(
     };
 
   app.get(
-    "/api/node/public",
-    tracked("/api/node/public", (request) => {
+    "/api/fastify/public",
+    tracked("/api/fastify/public", (request) => {
       const auth = getAuth(request);
       log("node_public_access", { authenticated: Boolean(auth.user) });
       return {
@@ -150,9 +150,9 @@ export function registerRoutes(
   );
 
   app.get(
-    "/api/node",
+    "/api/fastify",
     tracked<{ Querystring: { delay_ms?: string; fail?: string } }>(
-      "/api/node",
+      "/api/fastify",
       (request, reply) => {
         const delayMs = parseDelay(request.query.delay_ms);
         const forceFail = request.query.fail === "1";
@@ -204,9 +204,9 @@ export function registerRoutes(
   );
 
   app.post(
-    "/api/node/items",
+    "/api/fastify/items",
     { schema: { body: nameBody } },
-    tracked<NameBody>("/api/node/items", async (request, reply) => {
+    tracked<NameBody>("/api/fastify/items", async (request, reply) => {
       const auth = getAuth(request);
       const item = await useCases.createItem(request.body.name);
       log("item_created", {
@@ -223,8 +223,8 @@ export function registerRoutes(
   );
 
   app.get(
-    "/api/node/items",
-    tracked("/api/node/items", async () => {
+    "/api/fastify/items",
+    tracked("/api/fastify/items", async () => {
       const { source, items } = await useCases.listItems();
       if (source === "cache") log("items_cache_hit");
       else log("items_cache_miss", { count: items.length });
@@ -233,9 +233,9 @@ export function registerRoutes(
   );
 
   app.post(
-    "/api/node/events",
+    "/api/fastify/events",
     { schema: { body: eventBody } },
-    tracked<NameBody>("/api/node/events", async (request, reply) => {
+    tracked<NameBody>("/api/fastify/events", async (request, reply) => {
       const auth = getAuth(request);
       const event = await useCases.createEvent(request.body.name);
       log("event_created", {
@@ -252,14 +252,14 @@ export function registerRoutes(
   );
 
   app.get(
-    "/api/node/events",
-    tracked("/api/node/events", async () => {
+    "/api/fastify/events",
+    tracked("/api/fastify/events", async () => {
       const events = await useCases.listEvents();
       return { ok: true, events: events.map(serializeEvent) };
     }),
   );
 
-  const eventRoute = "/api/node/events/:event_id";
+  const eventRoute = "/api/fastify/events/:event_id";
 
   app.get(
     eventRoute,

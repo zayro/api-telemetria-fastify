@@ -1,5 +1,9 @@
-import { trace, SpanStatusCode } from "@opentelemetry/api";
-import { logs, SeverityNumber } from "@opentelemetry/api-logs";
+import {
+  trace,
+  SpanStatusCode,
+  logs,
+  SeverityNumber,
+} from "@opentelemetry/api";
 
 import type { Tracing, StructuredLogger } from "./contracts.js";
 import { asError, errorMessage } from "../domain/error-utils.js";

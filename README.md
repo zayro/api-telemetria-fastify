@@ -2,7 +2,7 @@
 
 Servicio HTTP del app con Node.js 24, TypeScript 7 y Fastify 5 para probar
 observabilidad, persistencia, cache y consumo de eventos. Se expone a traves
-de Traefik (`/api/node`); dentro de Docker escucha en el puerto `8084`.
+de Traefik (`/api/fastify`); dentro de Docker escucha en el puerto `8084`.
 
 ## Arquitectura
 
@@ -73,14 +73,14 @@ Las metricas usan `@prometheus-io/client`, sucesor oficial de `prom-client`
 
 ## Endpoints
 
-- `GET /api/node/public`: informacion publica sin JWT.
-- `GET /api/node?delay_ms=100&fail=0`: responde `pong`; `delay_ms` acepta 0-2000
+- `GET /api/fastify/public`: informacion publica sin JWT.
+- `GET /api/fastify?delay_ms=100&fail=0`: responde `pong`; `delay_ms` acepta 0-2000
   y `fail=1` genera un error 500 simulado.
-- `POST /api/node/items` con `{"name":"app"}` y `GET /api/node/items`: ejemplo
+- `POST /api/fastify/items` con `{"name":"app"}` y `GET /api/fastify/items`: ejemplo
   con PostgreSQL y cache Redis (cache-aside, TTL 30 s).
-- `POST /api/node/events`: crea un evento, responde `201` y no publica en Kafka.
-- `GET /api/node/events`: los 20 eventos mas recientes.
-- `GET|PUT|DELETE /api/node/events/{event_id}`: `404` si no existe; `400` si el
+- `POST /api/fastify/events`: crea un evento, responde `201` y no publica en Kafka.
+- `GET /api/fastify/events`: los 20 eventos mas recientes.
+- `GET|PUT|DELETE /api/fastify/events/{event_id}`: `404` si no existe; `400` si el
   id no es UUID o el nombre es invalido (1-100 caracteres).
 - `GET /health/live`: el proceso responde.
 - `GET /health/ready`: verifica PostgreSQL, Redis y la conexion del consumidor
