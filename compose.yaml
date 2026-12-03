@@ -50,11 +50,13 @@ services:
       start_period: 10s
     labels:
       # Login publico; /me y /menu verifican su JWT dentro de Fastify.
-      - "traefik.http.routers.app-test-fastify-auth.rule=PathPrefix(`/api/node/auth/`)"
-      - traefik.http.routers.app-test-fastify-auth.entrypoints=web
-      - traefik.http.routers.app-test-fastify-auth.middlewares=app-ratelimit@docker,app-secure-headers@docker
-      - traefik.http.routers.app-test-fastify-auth.service=app-test-fastify
-      - traefik.http.routers.app-test-fastify-auth.priority=110
+      - "traefik.http.routers.app-fastify-auth.rule=PathPrefix(`/api/fastify/auth/`) || PathPrefix(`/api/node/auth/`)"
+      - traefik.http.routers.app-fastify-auth.entrypoints=web
+      - traefik.http.routers.app-fastify-auth.middlewares=app-ratelimit@docker,app-secure-headers@docker,app-fastify-auth-path@docker
+      - traefik.http.routers.app-fastify-auth.service=app-fastify
+      - traefik.http.routers.app-fastify-auth.priority=110
+      - traefik.http.middlewares.app-fastify-auth-path.replacepathregex.regex=^/api/(fastify|node)/auth/(.*)$$
+      - traefik.http.middlewares.app-fastify-auth-path.replacepathregex.replacement=/api/node/auth/$${2}
       - traefik.enable=true
       - traefik.docker.network=app-observability-net
       # Router 1: Rutas publicas (sin JWT, priority 100)
