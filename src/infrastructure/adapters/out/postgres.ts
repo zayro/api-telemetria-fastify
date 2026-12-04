@@ -1,8 +1,5 @@
 import type { Pool as PgPool } from "pg";
-import type {
-  ItemsRepository,
-  EventsRepository,
-} from "../../../domain/ports/out/ports.js";
+import type { ItemsRepository, EventsRepository } from "../../../domain/ports/out/ports.js";
 import type { EventInput } from "../../../domain/model/models.js";
 import type { StructuredLogger, Tracing } from "./contracts.js";
 import { errorMessage } from "../../../domain/model/error-utils.js";
@@ -43,9 +40,7 @@ async function loggedWrite<T>(
   fields: Record<string, unknown>,
   fn: () => Promise<T>,
 ): Promise<T> {
-  trace
-    .getActiveSpan()
-    ?.setAttributes({ "db.sql.table": table, "db.operation": operation });
+  trace.getActiveSpan()?.setAttributes({ "db.sql.table": table, "db.operation": operation });
   try {
     const result = await fn();
     log("db_write_ok", { table, operation, ...fields });
@@ -80,9 +75,7 @@ export async function ensureSchema(pool: PgPool) {
     "CREATE TABLE IF NOT EXISTS node_events (" +
       "event_id UUID PRIMARY KEY, name TEXT NOT NULL, received_at TIMESTAMPTZ NOT NULL DEFAULT now())",
   );
-  await pool.query(
-    "ALTER TABLE node_events ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ",
-  );
+  await pool.query("ALTER TABLE node_events ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ");
 }
 
 export class PostgresItemsRepository implements ItemsRepository {
@@ -137,22 +130,12 @@ export class PostgresEventsRepository implements EventsRepository {
     params: unknown[],
     write?: { operation: string; eventId: string },
   ) {
-    return this.tracing.withSpan(
-      spanName,
-      { "db.system": "postgresql" },
-      () => {
-        const run = () => this.pool.query<EventRow>(text, params);
-        return write
-          ? loggedWrite(
-              this.log,
-              "node_events",
-              write.operation,
-              { event_id: write.eventId },
-              run,
-            )
-          : run();
-      },
-    );
+    return this.tracing.withSpan(spanName, { "db.system": "postgresql" }, () => {
+      const run = () => this.pool.query<EventRow>(text, params);
+      return write
+        ? loggedWrite(this.log, "node_events", write.operation, { event_id: write.eventId }, run)
+        : run();
+    });
   }
 
   async create({ eventId, name }: EventInput) {

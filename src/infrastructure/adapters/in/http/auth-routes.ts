@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
-import rateLimit from "@fastify/rate-limit";
 import type { AuthUseCases } from "../../../../application/ports/in/auth.js";
 import type { ModuleUseCases } from "../../../../application/ports/in/modules.js";
 import type { AccountUseCases } from "../../../../application/ports/in/accounts.js";
@@ -9,6 +8,7 @@ import { registerAuthAdminRoutes } from "./auth-admin-routes.js";
 import { setAuthErrorHandler } from "./middleware/error-handlers.js";
 import { noStore } from "./middleware/no-store.js";
 import { decorateSession } from "./middleware/session.js";
+import { registerAuthRateLimit } from "./plugins/rate-limit.js";
 import { registerSessionJwt } from "./plugins/session-jwt.js";
 import { registerSessionRoutes } from "./routes/session.js";
 
@@ -30,7 +30,7 @@ export async function registerAuthRoutes(
   }
   const plugin: FastifyPluginAsync = async (auth) => {
     await registerSessionJwt(auth, options.secret, options.expiresIn);
-    await auth.register(rateLimit, { global: false });
+    await registerAuthRateLimit(auth);
     decorateSession(auth);
     auth.addHook("onRequest", noStore);
     setAuthErrorHandler(auth);

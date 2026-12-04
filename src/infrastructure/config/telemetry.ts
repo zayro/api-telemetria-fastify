@@ -5,6 +5,7 @@ import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import { HttpInstrumentation } from "@opentelemetry/instrumentation-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 
+// Evita rutas OTLP como "//v1/traces" cuando el endpoint termina en "/".
 const endpoint = (
   process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "http://otel-collector:4318"
 ).replace(/\/$/, "");
@@ -24,6 +25,7 @@ const sdk = new NodeSDK({
   ],
   instrumentations: [
     new HttpInstrumentation({
+      // Evita generar spans para sondas frecuentes y el endpoint de métricas.
       ignoreIncomingRequestHook: (req) =>
         /^\/(metrics|health)/.test(req.url || ""),
     }),

@@ -8,9 +8,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     .map((broker) => broker.trim());
   if (kafkaBrokers.some((broker) => !broker))
     throw new Error("KAFKA_BROKERS contains an empty broker");
-  const databaseUrl =
-    env.DATABASE_URL || "postgresql://app:app@postgres:5432/app";
+  const databaseUrl = env.DATABASE_URL || "postgresql://app:app@postgres:5432/app";
   const redisUrl = env.REDIS_URL || "redis://redis:6379/0";
+  // La autenticación puede aislarse en otra base; por defecto reutiliza la principal.
   const authDatabaseUrl = env.AUTH_DATABASE_URL || databaseUrl;
   const authTokenTtl = Number(env.AUTH_TOKEN_TTL_SECONDS || 3600);
   const smtpPort = Number(env.SMTP_PORT || 587);
@@ -18,24 +18,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     throw new Error("SMTP_PORT must be an integer between 1 and 65535");
   if (env.SMTP_SECURE && !["true", "false"].includes(env.SMTP_SECURE))
     throw new Error("SMTP_SECURE must be true or false");
-  const recoveryUrl =
-    env.AUTH_RECOVERY_URL || "http://localhost:8000/web/login/recoveryPass";
+  // El enlace público de recuperación no debe incluir credenciales en la URL.
+  const recoveryUrl = env.AUTH_RECOVERY_URL || "http://localhost:8000/web/login/recoveryPass";
   const parsedRecoveryUrl = new URL(recoveryUrl);
   if (
     !["http:", "https:"].includes(parsedRecoveryUrl.protocol) ||
     parsedRecoveryUrl.username ||
     parsedRecoveryUrl.password
   )
-    throw new Error(
-      "AUTH_RECOVERY_URL must be an HTTP(S) URL without credentials",
-    );
-  if (
-    !Number.isInteger(authTokenTtl) ||
-    authTokenTtl < 60 ||
-    authTokenTtl > 86400
-  ) {
+    throw new Error("AUTH_RECOVERY_URL must be an HTTP(S) URL without credentials");
+  if (!Number.isInteger(authTokenTtl) || authTokenTtl < 60 || authTokenTtl > 86400) {
     throw new Error("AUTH_TOKEN_TTL_SECONDS must be between 60 and 86400");
   }
+  // Valida el protocolo y el host antes de pasar estas URLs a los clientes de infraestructura.
   for (const [name, value, protocols] of [
     ["DATABASE_URL", databaseUrl, ["postgres:", "postgresql:"]],
     ["AUTH_DATABASE_URL", authDatabaseUrl, ["postgres:", "postgresql:"]],
@@ -47,10 +42,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     } catch {
       throw new Error(`${name} must be a valid URL`);
     }
-    if (
-      !(protocols as readonly string[]).includes(url.protocol) ||
-      !url.hostname
-    ) {
+    if (!(protocols as readonly string[]).includes(url.protocol) || !url.hostname) {
       throw new Error(`${name} has an invalid protocol or host`);
     }
   }

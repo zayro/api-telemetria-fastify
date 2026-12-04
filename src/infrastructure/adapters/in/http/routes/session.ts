@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUseCases } from "../../../../../application/ports/in/auth.js";
 import { canAccessModule } from "../../../../../domain/model/auth.js";
 import { getSession, requireSession } from "../middleware/session.js";
+import { authRateLimits } from "../plugins/rate-limit.js";
 
 export function registerSessionRoutes(
   app: FastifyInstance,
@@ -13,7 +14,7 @@ export function registerSessionRoutes(
   }>(
     "/login",
     {
-      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+      config: { rateLimit: authRateLimits.login },
       schema: {
         body: {
           type: "object",

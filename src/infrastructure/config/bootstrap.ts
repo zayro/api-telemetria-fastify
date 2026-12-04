@@ -1,22 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { shutdownTelemetry } from "./telemetry.js";
 import fastify from "fastify";
-import fastifyKafka from "@fastify/kafka";
-import fastifyPostgres from "@fastify/postgres";
-import fastifyRedis from "@fastify/redis";
-import { compatibilityPartitioner } from "@platformatic/kafka";
 import { loadConfig } from "./config.js";
+import { registerPostgres } from "./plugins/postgres.js";
+import { registerRedis } from "./plugins/redis.js";
+import { registerAccountEventsProducer } from "./plugins/kafka.js";
 import { createUseCases } from "../../application/services/use-cases.js";
 import { createAuthService } from "../../application/services/auth.js";
 import { createAccountService } from "../../application/services/accounts.js";
 import { createAuthAdminService } from "../../application/services/auth-admin.js";
 import { createModuleService } from "../../application/services/modules.js";
 import { createHvService } from "../../application/services/user-hv.js";
-import {
-  createTracing,
-  createStructuredLogger,
-  logError,
-} from "../adapters/out/observability.js";
+import { createTracing, createStructuredLogger } from "../adapters/out/observability.js";
 import { createMetrics } from "../adapters/out/metrics.js";
 import {
   ensureSchema,
@@ -40,8 +35,7 @@ import { createRecoveryMailer } from "../adapters/out/recovery-mailer.js";
 import { KafkaAccountEvents } from "../adapters/out/account-events.js";
 import { PostgresHvRepository } from "../adapters/out/postgres-user-hv.js";
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // Punto de composicion: unico lugar que conoce las implementaciones concretas.
 async function main() {
@@ -70,8 +64,7 @@ async function main() {
           failures.push(error);
         }
       }
-      if (failures.length)
-        throw new AggregateError(failures, "Service shutdown failed");
+      if (failures.length) throw new AggregateError(failures, "Service shutdown failed");
     })();
     return shutdownPromise;
   }
@@ -92,36 +85,9 @@ async function main() {
   process.once("SIGINT", onSignal);
 
   try {
-    await app.register(fastifyPostgres, {
-      name: "telemetry",
-      connectionString: config.databaseUrl,
-    });
-    await app.register(fastifyPostgres, {
-      name: "auth",
-      connectionString: config.authDatabaseUrl,
-    });
-    const pool = app.pg.telemetry!.pool;
-    const authPool = app.pg.auth!.pool;
-    for (const clientPool of [pool, authPool]) {
-      clientPool.on("error", (error) => logError("pg_pool_error", error));
-    }
-
-    await app.register(fastifyRedis, { url: config.redisUrl });
-    const cache = app.redis;
-    cache.on("error", (error) => logError("redis_error", error));
-
-    await app.register(fastifyKafka, {
-      producer: {
-        bootstrapBrokers: config.kafkaBrokers,
-        clientId: "auth-account-events",
-        autocreateTopics: false,
-        idempotent: true,
-        acks: -1,
-        // Mantiene la asignación de partición por usuario al migrar desde KafkaJS.
-        partitioner: compatibilityPartitioner,
-      },
-    });
-    const producer = app.kafka.producer!;
+    const { pool, authPool } = await registerPostgres(app, config.databaseUrl, config.authDatabaseUrl);
+    const cache = await registerRedis(app, config.redisUrl);
+    const producer = await registerAccountEventsProducer(app, config.kafkaBrokers);
     accountEvents = new KafkaAccountEvents(
       authPool,
       (message) => producer.push(message),
@@ -158,8 +124,7 @@ async function main() {
         await pool.query("SELECT 1");
         await authPool.query("SELECT 1 FROM auth.users LIMIT 0");
         await cache.ping();
-        if (!consumer.isConnected())
-          throw new Error("Kafka consumer disconnected");
+        if (!consumer.isConnected()) throw new Error("Kafka consumer disconnected");
       },
     });
 
@@ -168,9 +133,7 @@ async function main() {
     const auth = createAuthService(new PostgresAuthRepository(authPool));
     await registerAuthRoutes(app, {
       auth,
-      administration: createAuthAdminService(
-        new PostgresAuthAdminRepository(authPool),
-      ),
+      administration: createAuthAdminService(new PostgresAuthAdminRepository(authPool)),
       modules: createModuleService(new PostgresModuleRepository(authPool)),
       secret: config.jwtSecret,
       expiresIn: config.authTokenTtl,
@@ -190,9 +153,7 @@ async function main() {
     accountEvents.start();
     await app.listen({ host: "0.0.0.0", port: config.port });
   } catch (error) {
-    await shutdown().catch((shutdownError: unknown) =>
-      console.error(shutdownError),
-    );
+    await shutdown().catch((shutdownError: unknown) => console.error(shutdownError));
     throw error;
   }
 }

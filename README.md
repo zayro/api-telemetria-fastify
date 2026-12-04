@@ -79,6 +79,8 @@ Fastify y el consumidor Kafka invocan los contratos de `src/application/ports/in
 Los servicios reciben los adaptadores de salida a traves de los contratos de
 `src/domain/ports/out/`. `src/infrastructure/config/bootstrap.ts` conecta las
 implementaciones y gestiona el arranque y cierre del servicio.
+Los plugins de PostgreSQL, Redis y Kafka se configuran en `src/infrastructure/config/plugins/`.
+JWT y los límites de peticiones se configuran en `src/infrastructure/adapters/in/http/plugins/`.
 Los modelos usan `Date` internamente y conservan el formato HTTP snake_case.
 
 En el adaptador HTTP, `routes.ts` registra diagnóstico, ítems y eventos bajo
@@ -120,10 +122,14 @@ node --env-file=.env --import tsx --watch --import ./telemetry.ts app.ts
 ```powershell
 npm run check        # tipos, pruebas y compilacion
 npm run format       # aplicar formato Prettier
-npm run format:check
+npm run format:check # verifica el formato y el ancho preferido de 100 caracteres
 npm run build
 npm start            # ejecuta dist/ con telemetria y source maps
 ```
+
+Prettier usa 100 caracteres como ancho preferido. VS Code muestra una guia y
+ajusta el salto de linea a esa columna; se conserva el formatter configurado
+para cada lenguaje.
 
 Las versiones estan fijadas en `package.json` y `package-lock.json`; usa
 `npm ci` para reproducir la instalacion. Docker compila en una etapa separada

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { AccountRegistration } from "../../../../domain/model/accounts.js";
 import type { AccountUseCases } from "../../../../application/ports/in/accounts.js";
+import { authRateLimits } from "./plugins/rate-limit.js";
 
 const passwordSchema = { type: "string", minLength: 12, maxLength: 72 };
 const emailSchema = { type: "string", format: "email", maxLength: 255 };
@@ -13,7 +14,7 @@ export function registerAccountRoutes(
   auth.post<{ Body: AccountRegistration }>(
     "/register",
     {
-      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+      config: { rateLimit: authRateLimits.register },
       schema: {
         body: {
           type: "object",
@@ -56,7 +57,7 @@ export function registerAccountRoutes(
   auth.post<{ Body: { email: string } }>(
     "/forgot-password",
     {
-      config: { rateLimit: { max: 3, timeWindow: "1 minute" } },
+      config: { rateLimit: authRateLimits.forgotPassword },
       schema: {
         body: {
           type: "object",
@@ -86,7 +87,7 @@ export function registerAccountRoutes(
   auth.post<{ Body: { token: string; password: string } }>(
     "/reset-password",
     {
-      config: { rateLimit: { max: 5, timeWindow: "1 minute" } },
+      config: { rateLimit: authRateLimits.resetPassword },
       schema: {
         body: {
           type: "object",
