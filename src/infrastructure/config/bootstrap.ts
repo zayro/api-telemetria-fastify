@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { shutdownTelemetry } from "./telemetry.js";
 import fastify from "fastify";
+import fastifyPostgres from "@fastify/postgres";
+import fastifyRedis from "@fastify/redis";
 import { loadConfig } from "./config.js";
 import { createUseCases } from "../../application/services/use-cases.js";
 import { createAuthService } from "../../application/services/auth.js";
@@ -11,15 +13,15 @@ import { createHvService } from "../../application/services/user-hv.js";
 import {
   createTracing,
   createStructuredLogger,
+  logError,
 } from "../adapters/out/observability.js";
 import { createMetrics } from "../adapters/out/metrics.js";
 import {
-  createPool,
   ensureSchema,
   PostgresItemsRepository,
   PostgresEventsRepository,
 } from "../adapters/out/postgres.js";
-import { createRedisClient, RedisItemsCache } from "../adapters/out/redis.js";
+import { RedisItemsCache } from "../adapters/out/redis.js";
 import { KafkaEventConsumer } from "../adapters/in/kafka.js";
 import { registerRoutes } from "../adapters/in/http/routes.js";
 import { registerAuthRoutes } from "../adapters/in/http/auth-routes.js";
@@ -46,64 +48,18 @@ async function main() {
   const log = createStructuredLogger(config.serviceName);
   const metrics = createMetrics(config.serviceName);
 
-  const pool = createPool(config.databaseUrl);
-  const authPool = createPool(config.authDatabaseUrl);
-  const cache = createRedisClient(config.redisUrl);
-  const accountEvents = new KafkaAccountEvents(
-    authPool,
-    config.kafkaBrokers,
-    config.kafkaAuthTopic,
-    () => log("auth_event_publish_failed", { retry: true }),
-  );
-
-  const useCases = createUseCases({
-    itemsRepository: new PostgresItemsRepository(pool, tracing, log),
-    itemsCache: new RedisItemsCache(cache, tracing, config.itemsCacheKey),
-    eventsRepository: new PostgresEventsRepository(pool, tracing, log),
-    generateId: randomUUID,
-    sleep,
-  });
-
-  const consumer = new KafkaEventConsumer({
-    brokers: config.kafkaBrokers,
-    topic: config.kafkaTopic,
-    dlqTopic: config.kafkaDlqTopic,
-    groupId: config.kafkaConsumerGroup,
-    clientId: config.serviceName,
-    tracing,
-    log,
-    metrics,
-    onEvent: (event) => useCases.recordConsumedEvent(event),
-  });
-
   const app = fastify();
-  registerRoutes(app, {
-    serviceName: config.serviceName,
-    useCases,
-    metrics,
-    tracing,
-    log,
-    async checkReadiness() {
-      await pool.query("SELECT 1");
-      await authPool.query("SELECT 1 FROM auth.users LIMIT 0");
-      await cache.ping();
-      if (!consumer.isConnected())
-        throw new Error("Kafka consumer disconnected");
-    },
-  });
-
+  let stopConsumer: (() => Promise<void>) | undefined;
+  let accountEvents: KafkaAccountEvents | undefined;
   let shutdownPromise: Promise<void> | undefined;
   function shutdown(): Promise<void> {
     shutdownPromise ??= (async () => {
-      // Cada recurso se intenta cerrar aunque otro falle. Telemetria sale al final.
+      // Los workers usan los pools que Fastify cierra.
       const failures: unknown[] = [];
       for (const close of [
+        () => stopConsumer?.(),
+        () => accountEvents?.stop(),
         () => app.close(),
-        () => consumer.stop(),
-        () => accountEvents.stop(),
-        () => (cache.isOpen ? cache.quit() : Promise.resolve()),
-        () => pool.end(),
-        () => authPool.end(),
         () => shutdownTelemetry(),
       ]) {
         try {
@@ -134,6 +90,65 @@ async function main() {
   process.once("SIGINT", onSignal);
 
   try {
+    await app.register(fastifyPostgres, {
+      name: "telemetry",
+      connectionString: config.databaseUrl,
+    });
+    await app.register(fastifyPostgres, {
+      name: "auth",
+      connectionString: config.authDatabaseUrl,
+    });
+    const pool = app.pg.telemetry!.pool;
+    const authPool = app.pg.auth!.pool;
+    for (const clientPool of [pool, authPool]) {
+      clientPool.on("error", (error) => logError("pg_pool_error", error));
+    }
+
+    await app.register(fastifyRedis, { url: config.redisUrl });
+    const cache = app.redis;
+    cache.on("error", (error) => logError("redis_error", error));
+
+    accountEvents = new KafkaAccountEvents(
+      authPool,
+      config.kafkaBrokers,
+      config.kafkaAuthTopic,
+      () => log("auth_event_publish_failed", { retry: true }),
+    );
+
+    const useCases = createUseCases({
+      itemsRepository: new PostgresItemsRepository(pool, tracing, log),
+      itemsCache: new RedisItemsCache(cache, tracing, config.itemsCacheKey),
+      eventsRepository: new PostgresEventsRepository(pool, tracing, log),
+      generateId: randomUUID,
+      sleep,
+    });
+    const consumer = new KafkaEventConsumer({
+      brokers: config.kafkaBrokers,
+      topic: config.kafkaTopic,
+      dlqTopic: config.kafkaDlqTopic,
+      groupId: config.kafkaConsumerGroup,
+      clientId: config.serviceName,
+      tracing,
+      log,
+      metrics,
+      onEvent: (event) => useCases.recordConsumedEvent(event),
+    });
+    stopConsumer = () => consumer.stop();
+    registerRoutes(app, {
+      serviceName: config.serviceName,
+      useCases,
+      metrics,
+      tracing,
+      log,
+      async checkReadiness() {
+        await pool.query("SELECT 1");
+        await authPool.query("SELECT 1 FROM auth.users LIMIT 0");
+        await cache.ping();
+        if (!consumer.isConnected())
+          throw new Error("Kafka consumer disconnected");
+      },
+    });
+
     await ensureAccountsSchema(authPool);
     await ensureModulesSchema(authPool);
     const auth = createAuthService(new PostgresAuthRepository(authPool));
@@ -157,7 +172,6 @@ async function main() {
       prefix: "/api/node/records",
     });
     await ensureSchema(pool);
-    await cache.connect();
     await consumer.start();
     await accountEvents.start();
     await app.listen({ host: "0.0.0.0", port: config.port });

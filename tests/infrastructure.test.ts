@@ -85,7 +85,9 @@ test("cache restores dates and treats malformed data as a miss", async () => {
   const cache = new RedisItemsCache(
     {
       get: async () => value,
-      set: async (_key, data) => {
+      setex: async (key, ttlSeconds, data) => {
+        assert.equal(key, "items");
+        assert.equal(ttlSeconds, 30);
         value = data;
       },
       del: async () => {

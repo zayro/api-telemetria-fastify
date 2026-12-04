@@ -1,19 +1,11 @@
-import { createClient } from "redis";
-import { logError } from "./observability.js";
 import type { ItemsCache } from "../../../domain/ports/out/ports.js";
 import type { Item } from "../../../domain/model/models.js";
 import type { Tracing } from "./contracts.js";
 
 interface RedisCacheClient {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, options: { EX: number }): Promise<unknown>;
+  setex(key: string, ttlSeconds: number, value: string): Promise<unknown>;
   del(key: string): Promise<number>;
-}
-
-export function createRedisClient(url: string) {
-  const client = createClient({ url });
-  client.on("error", (err) => logError("redis_error", err));
-  return client;
 }
 
 export class RedisItemsCache implements ItemsCache {
@@ -57,7 +49,7 @@ export class RedisItemsCache implements ItemsCache {
   }
 
   async set(items: Item[], ttlSeconds: number) {
-    await this.client.set(this.key, JSON.stringify(items), { EX: ttlSeconds });
+    await this.client.setex(this.key, ttlSeconds, JSON.stringify(items));
   }
 
   async invalidate() {

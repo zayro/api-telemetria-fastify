@@ -1,4 +1,3 @@
-import pg from "pg";
 import type { Pool as PgPool } from "pg";
 import type {
   ItemsRepository,
@@ -8,7 +7,6 @@ import type { EventInput } from "../../../domain/model/models.js";
 import type { StructuredLogger, Tracing } from "./contracts.js";
 import { errorMessage } from "../../../domain/model/error-utils.js";
 import { trace } from "@opentelemetry/api";
-import { logError } from "./observability.js";
 
 interface ItemRow {
   id: number;
@@ -21,8 +19,6 @@ interface EventRow {
   received_at: Date;
   updated_at: Date | null;
 }
-
-const { Pool } = pg;
 
 const ITEM_COLUMNS = "id, name, created_at";
 const EVENT_COLUMNS = "event_id, name, received_at, updated_at";
@@ -73,12 +69,6 @@ async function loggedWrite<T>(
     );
     throw err;
   }
-}
-
-export function createPool(databaseUrl: string) {
-  const pool = new Pool({ connectionString: databaseUrl });
-  pool.on("error", (err) => logError("pg_pool_error", err));
-  return pool;
 }
 
 export async function ensureSchema(pool: PgPool) {

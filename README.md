@@ -129,8 +129,11 @@ Las versiones estan fijadas en `package.json` y `package-lock.json`; usa
 `npm ci` para reproducir la instalacion. Docker compila en una etapa separada
 y ejecuta solo dependencias de produccion como usuario `node` con Node.js 24.
 `compose.yaml` se incluye desde la plataforma que proporciona las dependencias.
-SIGTERM y SIGINT cierran HTTP, Kafka, Redis y PostgreSQL antes de vaciar la
-telemetria, con un limite de diez segundos para el cierre por senal.
+`@fastify/postgres` gestiona los pools de telemetría y autenticación.
+`@fastify/redis` gestiona la conexión de caché. Al recibir SIGTERM o SIGINT,
+el servicio detiene el consumidor y el publicador de cuentas antes de cerrar
+Fastify y sus conexiones. La telemetría se vacía al final, con un límite de
+diez segundos para todo el cierre por señal.
 
 Las metricas usan `@prometheus-io/client`, sucesor oficial de `prom-client`
 ([cambio de nombre](https://github.com/prometheus/client_js/blob/main/CHANGELOG.md)).
