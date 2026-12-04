@@ -33,17 +33,14 @@ test("outbox publishes minimal user events and marks delivery only after Kafka a
   let payload: Record<string, unknown> | undefined;
   const count = await publishAccountEvents(
     f.pool,
-    {
-      async send(batch) {
-        assert.equal(
-          f.statements.some((sql) => sql.startsWith("UPDATE")),
-          false,
-        );
-        assert.equal(batch.topic, "auth.user-events");
-        assert.equal(batch.acks, -1);
-        payload = JSON.parse(String(batch.messages[0]!.value));
-        return [];
-      },
+    async (message) => {
+      assert.equal(
+        f.statements.some((sql) => sql.startsWith("UPDATE")),
+        false,
+      );
+      assert.equal(message.topic, "auth.user-events");
+      assert.equal(message.key, String(f.event.user_id));
+      payload = JSON.parse(String(message.payload));
     },
     "auth.user-events",
   );
@@ -65,10 +62,8 @@ test("Kafka failures roll back outbox delivery, leaving the account event availa
   await assert.rejects(
     publishAccountEvents(
       f.pool,
-      {
-        async send() {
-          throw new Error("Kafka unavailable");
-        },
+      async () => {
+        throw new Error("Kafka unavailable");
       },
       "auth.user-events",
     ),

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { shutdownTelemetry } from "./telemetry.js";
 import fastify from "fastify";
+import fastifyKafka from "@fastify/kafka";
 import fastifyPostgres from "@fastify/postgres";
 import fastifyRedis from "@fastify/redis";
+import { compatibilityPartitioner } from "@platformatic/kafka";
 import { loadConfig } from "./config.js";
 import { createUseCases } from "../../application/services/use-cases.js";
 import { createAuthService } from "../../application/services/auth.js";
@@ -54,7 +56,7 @@ async function main() {
   let shutdownPromise: Promise<void> | undefined;
   function shutdown(): Promise<void> {
     shutdownPromise ??= (async () => {
-      // Los workers usan los pools que Fastify cierra.
+      // Los workers usan los pools y el productor que Fastify cierra.
       const failures: unknown[] = [];
       for (const close of [
         () => stopConsumer?.(),
@@ -108,9 +110,21 @@ async function main() {
     const cache = app.redis;
     cache.on("error", (error) => logError("redis_error", error));
 
+    await app.register(fastifyKafka, {
+      producer: {
+        bootstrapBrokers: config.kafkaBrokers,
+        clientId: "auth-account-events",
+        autocreateTopics: false,
+        idempotent: true,
+        acks: -1,
+        // Mantiene la asignación de partición por usuario al migrar desde KafkaJS.
+        partitioner: compatibilityPartitioner,
+      },
+    });
+    const producer = app.kafka.producer!;
     accountEvents = new KafkaAccountEvents(
       authPool,
-      config.kafkaBrokers,
+      (message) => producer.push(message),
       config.kafkaAuthTopic,
       () => log("auth_event_publish_failed", { retry: true }),
     );
@@ -173,7 +187,7 @@ async function main() {
     });
     await ensureSchema(pool);
     await consumer.start();
-    await accountEvents.start();
+    accountEvents.start();
     await app.listen({ host: "0.0.0.0", port: config.port });
   } catch (error) {
     await shutdown().catch((shutdownError: unknown) =>

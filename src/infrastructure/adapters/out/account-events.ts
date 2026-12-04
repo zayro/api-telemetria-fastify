@@ -1,6 +1,10 @@
-import { Kafka, logLevel } from "kafkajs";
-import type { Producer } from "kafkajs";
 import type { Pool } from "pg";
+
+type PublishEvent = (message: {
+  topic: string;
+  key: string;
+  payload: string;
+}) => Promise<unknown>;
 
 interface AccountEvent {
   event_id: string;
@@ -12,7 +16,7 @@ interface AccountEvent {
 // La cuenta y su evento se guardan juntos. Kafka se reintenta sin repetir el registro.
 export async function publishAccountEvents(
   pool: Pool,
-  producer: Pick<Producer, "send">,
+  publish: PublishEvent,
   topic: string,
 ) {
   const client = await pool.connect();
@@ -23,15 +27,10 @@ export async function publishAccountEvents(
        WHERE published_at IS NULL ORDER BY occurred_at LIMIT 50 FOR UPDATE SKIP LOCKED`,
     );
     for (const event of rows) {
-      await producer.send({
+      await publish({
         topic,
-        acks: -1,
-        messages: [
-          {
-            key: String(event.user_id),
-            value: JSON.stringify({ ...event, schema_version: 1 }),
-          },
-        ],
+        key: String(event.user_id),
+        payload: JSON.stringify({ ...event, schema_version: 1 }),
       });
       await client.query(
         "UPDATE auth.account_event_outbox SET published_at = now() WHERE event_id = $1",
@@ -49,32 +48,20 @@ export async function publishAccountEvents(
 }
 
 export class KafkaAccountEvents {
-  private readonly producer: Producer;
   private timer: ReturnType<typeof setInterval> | undefined;
   private pending: Promise<void> | undefined;
 
   constructor(
     private readonly pool: Pool,
-    brokers: string[],
+    private readonly publish: PublishEvent,
     private readonly topic: string,
     private readonly reportFailure: () => void,
-  ) {
-    this.producer = new Kafka({
-      clientId: "auth-account-events",
-      brokers,
-      logLevel: logLevel.WARN,
-    }).producer({
-      allowAutoTopicCreation: false,
-      idempotent: true,
-      maxInFlightRequests: 1,
-    });
-  }
+  ) {}
 
-  async start() {
-    await this.producer.connect();
+  start() {
     const flush = () => {
       if (this.pending) return;
-      this.pending = publishAccountEvents(this.pool, this.producer, this.topic)
+      this.pending = publishAccountEvents(this.pool, this.publish, this.topic)
         .then(() => undefined)
         .catch(() => this.reportFailure())
         .finally(() => {
@@ -89,6 +76,5 @@ export class KafkaAccountEvents {
   async stop() {
     clearInterval(this.timer);
     await this.pending;
-    await this.producer.disconnect();
   }
 }

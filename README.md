@@ -96,7 +96,7 @@ un miss. Cada instancia de metricas tiene su propio registro.
 
 ## Desarrollo
 
-Requiere Node.js 24 o superior y npm. Desde esta carpeta:
+Requiere Node.js 24.6 o superior y npm. Desde esta carpeta:
 
 ```powershell
 npm ci
@@ -163,6 +163,8 @@ se conservan en `test.events.dlq` antes de confirmar su offset original.
 La insercion es idempotente por `event_id`. Los grupos nuevos leen desde el
 principio del historial retenido; el grupo predeterminado es `test-fastify-service`.
 Los spans de consumo recuperan el contexto W3C de las cabeceras del evento.
+El publicador del outbox de cuentas usa `@fastify/kafka` y espera la
+confirmación del broker antes de marcar el evento como publicado.
 
 ## Configuracion
 
