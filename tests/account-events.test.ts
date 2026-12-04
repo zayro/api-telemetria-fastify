@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Pool } from "pg";
-import { publishAccountEvents } from "../src/infrastructure/account-events.js";
+import { publishAccountEvents } from "../src/infrastructure/adapters/out/account-events.js";
 
 function database() {
   const statements: string[] = [];

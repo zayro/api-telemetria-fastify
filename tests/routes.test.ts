@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fastify from "fastify";
-import { registerRoutes } from "../src/interfaces/http/routes.js";
-import { createUseCases } from "../src/application/use-cases.js";
-import type { StoredEvent } from "../src/domain/models.js";
+import { registerRoutes } from "../src/infrastructure/adapters/in/http/routes.js";
+import { createUseCases } from "../src/application/services/use-cases.js";
+import type { StoredEvent } from "../src/domain/model/models.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -124,7 +124,7 @@ test("PUT y DELETE del evento", async () => {
 });
 
 test("valida UUID y cuerpo con 400", async () => {
-  const { app } = buildApp();
+  const { app, recorded } = buildApp();
 
   assert.equal(
     (await app.inject({ method: "GET", url: "/api/fastify/events/no-uuid" }))
@@ -141,6 +141,7 @@ test("valida UUID y cuerpo con 400", async () => {
     ).statusCode,
     400,
   );
+  assert.deepEqual(recorded, []);
 });
 
 test("POST /api/fastify/items responde 201 con created_at", async () => {
@@ -171,6 +172,7 @@ test("GET /api/fastify responde pong y fail=1 responde 500", async () => {
   });
   assert.equal(fail.statusCode, 500);
   assert.deepEqual(recorded.at(-1), ["/api/fastify", 500]);
+  assert.equal((await app.inject("/api/fastify/")).statusCode, 404);
 });
 
 test("el prefijo anterior /api/node ya no está expuesto", async () => {
@@ -195,4 +197,6 @@ test("/health/ready responde 503 si una dependencia falla", async () => {
   const res = await broken.app.inject({ url: "/health/ready" });
   assert.equal(res.statusCode, 503);
   assert.equal(res.json().status, "DOWN");
+  assert.equal((await broken.app.inject("/metrics")).statusCode, 200);
+  assert.deepEqual(broken.recorded, []);
 });

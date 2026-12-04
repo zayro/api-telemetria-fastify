@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fastify from "fastify";
 import pg from "pg";
-import userHvRoutes from "../src/interfaces/http/user-hv.js";
+import userHvRoutes from "../src/infrastructure/adapters/in/http/user-hv.js";
+import { createHvService } from "../src/application/services/user-hv.js";
+import { PostgresHvRepository } from "../src/infrastructure/adapters/out/postgres-user-hv.js";
 import { createSigner } from "fast-jwt";
 import { testProfile } from "./auth-fixtures.js";
 
@@ -11,8 +13,7 @@ const prefix = "/api/node/records";
 const secret = "synthetic-hv-test-secret-with-more-than-32-bytes";
 const authorization = {
   secret,
-  repository: {
-    findCredentials: async () => null,
+  auth: {
     findProfile: async () => testProfile,
   },
 };
@@ -36,12 +37,14 @@ test("HV validates input before querying and hides database errors", async (t) =
   await app.register(userHvRoutes, {
     prefix,
     authorization,
-    pool: {
-      query: (async () => {
-        queries++;
-        throw new Error("private database details");
-      }) as pg.Pool["query"],
-    },
+    useCases: createHvService(
+      new PostgresHvRepository({
+        query: (async () => {
+          queries++;
+          throw new Error("private database details");
+        }) as pg.Pool["query"],
+      }),
+    ),
   });
   for (const payload of [
     {},
@@ -98,7 +101,11 @@ test(
       }
     });
     await client.query("BEGIN");
-    await app.register(userHvRoutes, { prefix, pool: client, authorization });
+    await app.register(userHvRoutes, {
+      prefix,
+      useCases: createHvService(new PostgresHvRepository(client)),
+      authorization,
+    });
     const identificacion = `hv-test-${randomUUID()}`;
     const informacion = {
       nombre: "Prueba",

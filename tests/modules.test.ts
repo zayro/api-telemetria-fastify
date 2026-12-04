@@ -5,15 +5,18 @@ import fastify from "fastify";
 import { hash } from "bcryptjs";
 import { createSigner } from "fast-jwt";
 import type { Pool } from "pg";
-import { registerAuthRoutes } from "../src/interfaces/http/auth-routes.js";
-import userHvRoutes from "../src/interfaces/http/user-hv.js";
+import { registerAuthRoutes } from "../src/infrastructure/adapters/in/http/auth-routes.js";
+import userHvRoutes from "../src/infrastructure/adapters/in/http/user-hv.js";
+import { createAuthService } from "../src/application/services/auth.js";
+import { createModuleService } from "../src/application/services/modules.js";
+import { createAuthAdminService } from "../src/application/services/auth-admin.js";
+import { createHvService } from "../src/application/services/user-hv.js";
+import { PostgresHvRepository } from "../src/infrastructure/adapters/out/postgres-user-hv.js";
 import { testModules, testProfile } from "./auth-fixtures.js";
-import type { AuthRepository } from "../src/application/auth.js";
-import type {
-  ModuleRepository,
-  ModuleRecord,
-} from "../src/application/modules.js";
-import type { AuthAdminRepository } from "../src/application/auth-admin.js";
+import type { AuthRepository } from "../src/domain/ports/out/auth.js";
+import type { ModuleRecord } from "../src/domain/model/modules.js";
+import type { ModuleRepository } from "../src/domain/ports/out/modules.js";
+import type { AuthAdminRepository } from "../src/domain/ports/out/auth-admin.js";
 
 const secret = "module-access-test-secret-with-more-than-32-characters";
 const sign = () =>
@@ -93,9 +96,9 @@ async function fixture(t: TestContext) {
   await registerAuthRoutes(app, {
     secret,
     expiresIn: 300,
-    repository: auth,
-    modules,
-    administration,
+    auth: createAuthService(auth),
+    modules: createModuleService(modules),
+    administration: createAuthAdminService(administration),
   });
   const headers = { authorization: `Bearer ${sign()}` };
   const request = (method: "GET" | "PUT", path: string, payload?: object) =>
@@ -248,18 +251,19 @@ test("administration remains reachable and its catalog identifiers cannot be cha
 
 test("HV API rejects missing tokens and revoked module access before reading any records", async (t) => {
   const f = await fixture(t);
-  const app = fastify();
-  t.after(() => app.close());
+  const { app } = f;
   let queries = 0;
   await app.register(userHvRoutes, {
     prefix: "/records",
-    authorization: { secret, repository: f.auth },
-    pool: {
-      query: (async () => {
-        queries++;
-        return { rows: [] };
-      }) as unknown as Pool["query"],
-    },
+    authorization: { secret, auth: createAuthService(f.auth) },
+    useCases: createHvService(
+      new PostgresHvRepository({
+        query: (async () => {
+          queries++;
+          return { rows: [] };
+        }) as unknown as Pool["query"],
+      }),
+    ),
   });
   assert.equal((await app.inject("/records/all")).statusCode, 401);
   assert.equal(
@@ -280,4 +284,5 @@ test("HV API rejects missing tokens and revoked module access before reading any
   assert.equal(denied.statusCode, 403);
   assert.equal(denied.headers["cache-control"], "no-store");
   assert.equal(queries, 1);
+  assert.equal((await app.inject("/api/node/auth/modules")).statusCode, 200);
 });

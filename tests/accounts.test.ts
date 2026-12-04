@@ -1,11 +1,13 @@
+import { createAuthService } from "../src/application/services/auth.js";
+import { createAccountService } from "../src/application/services/accounts.js";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fastify from "fastify";
 import { compare } from "bcryptjs";
-import { registerAuthRoutes } from "../src/interfaces/http/auth-routes.js";
-import type { AccountRegistration } from "../src/application/accounts.js";
+import { registerAuthRoutes } from "../src/infrastructure/adapters/in/http/auth-routes.js";
+import type { AccountRegistration } from "../src/domain/model/accounts.js";
 
 async function fixture(t: TestContext, smtp = true) {
   const app = fastify();
@@ -16,15 +18,15 @@ async function fixture(t: TestContext, smtp = true) {
   await registerAuthRoutes(app, {
     secret: "test-only-secret-with-more-than-32-characters",
     expiresIn: 60,
-    repository: {
+    auth: createAuthService({
       async findCredentials() {
         return null;
       },
       async findProfile() {
         return null;
       },
-    },
-    accounts: {
+    }),
+    accounts: createAccountService({
       recoveryUrl: "https://example.com/web/login/recoveryPass",
       mailer: smtp
         ? {
@@ -61,7 +63,7 @@ async function fixture(t: TestContext, smtp = true) {
           return true;
         },
       },
-    },
+    }),
   });
   t.after(() => app.close());
   const post = (path: string, payload: object) =>

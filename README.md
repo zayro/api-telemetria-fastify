@@ -58,22 +58,35 @@ de Traefik (`/api/fastify`); dentro de Docker escucha en el puerto `8084`.
 ## Arquitectura
 
 ```text
-app.ts                      composicion e inicio y cierre del servicio
-telemetry.ts                SDK OpenTelemetry, precargado con --import
+app.ts                      entrada del proceso
+telemetry.ts                precarga del SDK OpenTelemetry con --import
 src/
-  config.ts                 variables de entorno y validacion al iniciar
-  domain/                   modelos y errores de negocio
-  application/              casos de uso, puertos y validacion de eventos
-  infrastructure/           PostgreSQL, Redis, Kafka, metricas, trazas y logs
-  interfaces/http/          rutas Fastify, esquemas y mapeo de errores HTTP
+  domain/
+    model/                  modelos, reglas y errores de negocio
+    ports/out/              contratos de repositorios, cache y correo
+  application/
+    ports/in/               contratos de los casos de uso
+    services/               implementaciones de los casos de uso
+  infrastructure/
+    adapters/in/            rutas Fastify y consumo de eventos Kafka
+    adapters/out/           PostgreSQL, Redis, SMTP, publicacion Kafka y observabilidad
+    config/                 configuracion y ciclo de vida del servicio
 tests/                      pruebas TypeScript con node:test y tsx
 dist/                       JavaScript compilado para produccion (generado)
 ```
 
-Las rutas invocan casos de uso, que reciben repositorios, cache, generador de
-ids y `sleep` por inyeccion, sin conocer frameworks ni drivers. Los contratos
-estan en `src/application/ports.ts`; `app.ts` conecta las implementaciones.
+Fastify y el consumidor Kafka invocan los contratos de `src/application/ports/in/`.
+Los servicios reciben los adaptadores de salida a traves de los contratos de
+`src/domain/ports/out/`. `src/infrastructure/config/bootstrap.ts` conecta las
+implementaciones y gestiona el arranque y cierre del servicio.
 Los modelos usan `Date` internamente y conservan el formato HTTP snake_case.
+
+En el adaptador HTTP, `routes.ts` registra diagnóstico, ítems y eventos bajo
+`/api/fastify`, y mantiene salud y métricas fuera de ese grupo. `auth-routes.ts`
+registra sesión, cuentas y administración bajo `/api/node/auth`. En `middleware/`
+viven los hooks de sesión, acceso, `Cache-Control` y métricas, además de los manejadores
+de errores. `utils/` contiene el lector de cabeceras del gateway y el esquema
+de nombre compartido entre ítems y eventos.
 
 TypeScript usa `strict`, `noUncheckedIndexedAccess` y
 `exactOptionalPropertyTypes`. Los imports relativos terminan en `.js` para que
@@ -237,7 +250,7 @@ un mensaje sin token ni credenciales y mantiene la respuesta publica generica.
 
 ## Registros de hoja de vida
 
-Las rutas de `src/interfaces/http/user-hv.ts` usan `AUTH_DATABASE_URL`, la misma
+El repositorio de hoja de vida usa `AUTH_DATABASE_URL`, la misma
 conexion a `enterprise` del login. Requieren que exista `hv.registros_usuarios`;
 el respaldo de estructura permite recrearla. Traefik exige JWT para estas rutas,
 igual que para el resto de `/api/node`.

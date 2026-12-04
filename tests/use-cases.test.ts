@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createUseCases } from "../src/application/use-cases.js";
-import { parseEventMessage } from "../src/application/event-message.js";
-import { EventNotFoundError } from "../src/domain/errors.js";
-import type { Item, StoredEvent } from "../src/domain/models.js";
+import { createUseCases } from "../src/application/services/use-cases.js";
+import { parseEventMessage } from "../src/infrastructure/adapters/in/event-message.js";
+import { EventNotFoundError } from "../src/domain/model/errors.js";
+import type { Item, StoredEvent } from "../src/domain/model/models.js";
 import type {
   ItemsRepository,
   ItemsCache,
   EventsRepository,
-} from "../src/application/ports.js";
+} from "../src/domain/ports/out/ports.js";
 
 function fakes() {
   const events = new Map<string, StoredEvent>();

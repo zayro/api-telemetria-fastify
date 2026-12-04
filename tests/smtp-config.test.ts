@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadConfig } from "../src/config.js";
-import { createRecoveryMailer } from "../src/infrastructure/recovery-mailer.js";
+import { loadConfig } from "../src/infrastructure/config/config.js";
+import { createRecoveryMailer } from "../src/infrastructure/adapters/out/recovery-mailer.js";
 
 test("SMTP defaults leave delivery disabled and support explicit TLS configuration", () => {
   assert.equal(createRecoveryMailer(loadConfig({}).smtp), undefined);

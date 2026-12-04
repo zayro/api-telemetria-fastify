@@ -1,10 +1,11 @@
+import { createAuthService } from "../src/application/services/auth.js";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fastify from "fastify";
 import { hash } from "bcryptjs";
-import { registerAuthRoutes } from "../src/interfaces/http/auth-routes.js";
-import type { AuthProfile } from "../src/application/auth.js";
+import { registerAuthRoutes } from "../src/infrastructure/adapters/in/http/auth-routes.js";
+import type { AuthProfile } from "../src/domain/model/auth.js";
 import { testModules } from "./auth-fixtures.js";
 
 const secret = "test-only-secret-with-more-than-32-characters";
@@ -31,7 +32,7 @@ async function fixture(t: TestContext) {
   await registerAuthRoutes(app, {
     secret,
     expiresIn: 60,
-    repository: {
+    auth: createAuthService({
       async findCredentials(username) {
         if (databaseDown) throw new Error("database unavailable");
         return username === "tester"
@@ -43,7 +44,7 @@ async function fixture(t: TestContext) {
       async findProfile(id) {
         return active && id === 10 ? profile : null;
       },
-    },
+    }),
   });
   t.after(() => app.close());
   return {

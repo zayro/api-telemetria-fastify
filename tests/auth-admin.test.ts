@@ -5,13 +5,15 @@ import fastify from "fastify";
 import { testModules } from "./auth-fixtures.js";
 import { createSigner } from "fast-jwt";
 import type { Pool } from "pg";
-import { registerAuthRoutes } from "../src/interfaces/http/auth-routes.js";
-import { PostgresAuthAdminRepository } from "../src/infrastructure/postgres-auth-admin.js";
+import { registerAuthRoutes } from "../src/infrastructure/adapters/in/http/auth-routes.js";
+import { PostgresAuthAdminRepository } from "../src/infrastructure/adapters/out/postgres-auth-admin.js";
+import { createAuthService } from "../src/application/services/auth.js";
+import { createAuthAdminService } from "../src/application/services/auth-admin.js";
 import type {
   AdminResource,
   AdminValues,
-  AuthAdminRepository,
-} from "../src/application/auth-admin.js";
+} from "../src/domain/model/auth-admin.js";
+import type { AuthAdminRepository } from "../src/domain/ports/out/auth-admin.js";
 
 const secret = "synthetic-admin-test-secret-with-more-than-32-bytes";
 const token = (claims = {}) =>
@@ -76,8 +78,8 @@ async function fixture(t: TestContext) {
   await registerAuthRoutes(app, {
     secret,
     expiresIn: 60,
-    administration: repository,
-    repository: {
+    administration: createAuthAdminService(repository),
+    auth: createAuthService({
       async findCredentials() {
         return null;
       },
@@ -96,7 +98,7 @@ async function fixture(t: TestContext) {
             }
           : null;
       },
-    },
+    }),
   });
   t.after(() => app.close());
   const headers = { authorization: `Bearer ${token()}` };

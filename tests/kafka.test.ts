@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KafkaEventConsumer } from "../src/infrastructure/kafka.js";
+import { KafkaEventConsumer } from "../src/infrastructure/adapters/in/kafka.js";
 import type {
   Consumer,
   Producer,
@@ -8,8 +8,8 @@ import type {
   EachMessagePayload,
   TopicPartitionOffsetAndMetadata,
 } from "kafkajs";
-import type { EventInput } from "../src/domain/models.js";
-import { createTracing } from "../src/infrastructure/observability.js";
+import type { EventInput } from "../src/domain/model/models.js";
+import { createTracing } from "../src/infrastructure/adapters/out/observability.js";
 
 const eventId = "11111111-1111-4111-8111-111111111111";
 function fixture({

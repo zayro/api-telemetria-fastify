@@ -1,4 +1,4 @@
-import type { AuthModule, AuthProfile } from "../src/application/auth.js";
+import type { AuthModule, AuthProfile } from "../src/domain/model/auth.js";
 
 export const testModules: AuthModule[] = [
   { id_modules: 1, code: "hv", name: "Hoja de Vida", path: "/web/frontHv/" },

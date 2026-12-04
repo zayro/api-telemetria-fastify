@@ -6,13 +6,13 @@ import {
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from "@opentelemetry/sdk-logs";
-import { loadConfig } from "../src/config.js";
-import { createMetrics } from "../src/infrastructure/metrics.js";
-import { RedisItemsCache } from "../src/infrastructure/redis.js";
+import { loadConfig } from "../src/infrastructure/config/config.js";
+import { createMetrics } from "../src/infrastructure/adapters/out/metrics.js";
+import { RedisItemsCache } from "../src/infrastructure/adapters/out/redis.js";
 import {
   createStructuredLogger,
   createTracing,
-} from "../src/infrastructure/observability.js";
+} from "../src/infrastructure/adapters/out/observability.js";
 
 test("structured logs reach the OpenTelemetry logger provider", async () => {
   const exporter = new InMemoryLogRecordExporter();

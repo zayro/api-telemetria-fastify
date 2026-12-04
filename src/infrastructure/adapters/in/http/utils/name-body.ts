@@ -1,0 +1,9 @@
+export const nameBody = {
+  type: "object",
+  required: ["name"],
+  properties: { name: { type: "string", minLength: 1, maxLength: 100 } },
+};
+
+export interface NameBody {
+  Body: { name: string };
+}

@@ -5,12 +5,15 @@ import { randomInt, randomBytes } from "node:crypto";
 import pg from "pg";
 import fastify from "fastify";
 import { hash } from "bcryptjs";
-import { loadConfig } from "../dist/src/config.js";
-import { registerAuthRoutes } from "../dist/src/interfaces/http/auth-routes.js";
-import { PostgresAuthRepository } from "../dist/src/infrastructure/postgres-auth.js";
-import { PostgresAuthAdminRepository } from "../dist/src/infrastructure/postgres-auth-admin.js";
-import { ensureModulesSchema } from "../dist/src/infrastructure/postgres-modules.js";
-import { PostgresModuleRepository } from "../dist/src/infrastructure/postgres-module-access.js";
+import { loadConfig } from "../dist/src/infrastructure/config/config.js";
+import { registerAuthRoutes } from "../dist/src/infrastructure/adapters/in/http/auth-routes.js";
+import { PostgresAuthRepository } from "../dist/src/infrastructure/adapters/out/postgres-auth.js";
+import { PostgresAuthAdminRepository } from "../dist/src/infrastructure/adapters/out/postgres-auth-admin.js";
+import { ensureModulesSchema } from "../dist/src/infrastructure/adapters/out/postgres-modules.js";
+import { PostgresModuleRepository } from "../dist/src/infrastructure/adapters/out/postgres-module-access.js";
+import { createAuthService } from "../dist/src/application/services/auth.js";
+import { createAuthAdminService } from "../dist/src/application/services/auth-admin.js";
+import { createModuleService } from "../dist/src/application/services/modules.js";
 
 const pool = new pg.Pool({
   connectionString: loadConfig().authDatabaseUrl,
@@ -77,9 +80,9 @@ try {
   await registerAuthRoutes(app, {
     secret: randomBytes(48).toString("hex"),
     expiresIn: 60,
-    repository: new PostgresAuthRepository(transactionPool),
-    administration: repository,
-    modules: moduleRepository,
+    auth: createAuthService(new PostgresAuthRepository(transactionPool)),
+    administration: createAuthAdminService(repository),
+    modules: createModuleService(moduleRepository),
   });
   const login = await app.inject({
     method: "POST",
