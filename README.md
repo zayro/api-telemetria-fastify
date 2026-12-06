@@ -199,7 +199,7 @@ GitHub Actions ejecuta formato, tipos, pruebas y build en cada push y pull reque
 ## Autenticacion enterprise
 
 Login, consulta de sesion y menu para `microFrontend/module-login`:
-ver [configuracion y endpoints](../../postgres/init/LOGIN.md).
+ver [configuracion y endpoints](../../postgres/LOGIN.md).
 
 ### Registro y recuperacion de contrasena
 
@@ -216,8 +216,9 @@ Los intentos rechazados por validacion o duplicados no generan este evento.
 en PostgreSQL; no afirma que Kafka haya recibido ya el evento.
 
 `module-login` incluye `/createUser` y `/recoveryPass` (bajo `/web/login/`
-en Docker). Ambas usan la base de autenticacion `/api/node/auth`, configurable
-con `VITE_AUTH_API_URL`; el proxy de desarrollo conserva `VITE_AUTH_TARGET`.
+en Docker). Ambas usan por defecto `/api/fastify/auth` (Traefik acepta tanto
+`/api/fastify/auth/*` como `/api/node/auth/*` y los reescribe a `/api/node/auth/*`),
+configurable con `VITE_AUTH_API_URL`; el proxy de desarrollo conserva `VITE_AUTH_TARGET`.
 
 - `POST /api/node/auth/register`: `{ "username": "usuario", "email": "usuario@example.com", "password": "una clave de 12 caracteres o mas" }`.
   Responde 201 y crea el usuario sin roles. Un administrador debe asignar roles
@@ -262,9 +263,11 @@ un mensaje sin token ni credenciales y mantiene la respuesta publica generica.
 ## Registros de hoja de vida
 
 El repositorio de hoja de vida usa `AUTH_DATABASE_URL`, la misma
-conexion a `enterprise` del login. Requieren que exista `hv.registros_usuarios`;
-el respaldo de estructura permite recrearla. Traefik exige JWT para estas rutas,
-igual que para el resto de `/api/node`.
+conexion a `enterprise` del login. Requiere que exista `hv.registros_usuarios`;
+el respaldo de estructura permite recrearla. Fastify verifica internamente el JWT
+y la asignacion activa del modulo `hv` (sin depender del middleware JWT general
+de Traefik), y Traefik acepta tanto `/api/fastify/records/*` como `/api/node/records/*`
+conservando el prefijo interno `/api/node/records/*`.
 
 - `POST /api/node/records/save`: crea (`201`) o actualiza (`200`) por
   `identificacion`, conservando `created_at`. El cuerpo es
@@ -276,7 +279,8 @@ igual que para el resto de `/api/node`.
 - `GET /api/node/records/all`: devuelve los registros ordenados por identificacion.
 
 El frontend puede usar `records/save` y `records/buscar/:identificacion` con
-`/api/node/` como URL base. No existe una columna `estado` en la tabla actual.
+`/api/node/` o `/api/fastify/` como URL base (ambos prefijos se enrutan a
+`/api/node/records/*` a traves de Traefik). No existe una columna `estado` en la tabla actual.
 
 Para probar contra PostgreSQL real, define `HV_TEST_DATABASE_URL` y ejecuta
 `npx tsx --test tests/user-hv.test.ts`. La prueba crea y actualiza un registro
